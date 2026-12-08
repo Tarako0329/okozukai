@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => '__root__',
-        'pretty_version' => 'dev-main',
-        'version' => 'dev-main',
-        'reference' => '6551e6b3a5c32cfedb875decfd7e1550b3226f5c',
+        'pretty_version' => '1.0.0+no-version-set',
+        'version' => '1.0.0.0',
+        'reference' => null,
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -11,9 +11,9 @@
     ),
     'versions' => array(
         '__root__' => array(
-            'pretty_version' => 'dev-main',
-            'version' => 'dev-main',
-            'reference' => '6551e6b3a5c32cfedb875decfd7e1550b3226f5c',
+            'pretty_version' => '1.0.0+no-version-set',
+            'version' => '1.0.0.0',
+            'reference' => null,
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
@@ -101,12 +101,15 @@
             'dev_requirement' => false,
         ),
         'google/apiclient-services' => array(
-            'pretty_version' => 'v0.468.0',
-            'version' => '0.468.0.0',
-            'reference' => '761ffc3214b8ec3159d710f2fb19df3967c78ad2',
+            'pretty_version' => 'dev-main',
+            'version' => 'dev-main',
+            'reference' => '7337b27245d769d5f0855f96856329020665f20b',
             'type' => 'library',
             'install_path' => __DIR__ . '/../google/apiclient-services',
-            'aliases' => array(),
+            'aliases' => array(
+                0 => '0.469.x-dev',
+                1 => '9999999-dev',
+            ),
             'dev_requirement' => false,
         ),
         'google/auth' => array(
