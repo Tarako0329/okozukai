@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $family_id = $db_c->SELECT('SELECT family_id FROM families WHERE family_name = :family_name', ['family_name' => $family_name]);
       $family_id = $family_id[0]['family_id'] ?? null;
       if($family_id===null){
-        $error = 'ファミリー名が存在しません。';
+        $error = 'ファミリー名または';
       }else{
         $security = new Security($family_id,KEY);
       }
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     }
-    $error = 'ユーザーIDまたはパスワードがちがいます。';
+    $error .= 'ユーザーIDまたはパスワードがちがいます。';
 }
 
 // 家族一覧取得
