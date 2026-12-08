@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password  = $_POST['password'] ?? '';
     setCookie('family_name', $family_name, time() + 60 * 60 * 24 * 360); // 360日間保存
 
-    if($action === 'register'){
+    if($action === 'register'){//家族を作る
       try{
         $db_c->begin_tran();
         $db_c->INSERT('families', ['family_name' => $family_name]);
@@ -45,10 +45,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       // ログイン処理は下で行う
       $family_id = $db_c->SELECT('SELECT family_id FROM families WHERE family_name = :family_name', ['family_name' => $family_name]);
       $family_id = $family_id[0]['family_id'] ?? null;
-      $security = new Security($family_id,KEY);
+      if($family_id===null){
+        $error = 'ファミリー名が存在しません。';
+      }else{
+        $security = new Security($family_id,KEY);
+      }
     }
 
-    if ($family_name && $username && $password) {
+    if ($family_name && $username && $password && $error === "") {
         $user = $db_c->SELECT('SELECT u.*, f.family_name, f.point_rate
              FROM users u
              JOIN families f ON f.family_id = u.family_id

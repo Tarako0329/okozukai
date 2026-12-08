@@ -5,6 +5,7 @@ ver0.02.0:新規登録機能の改良-commited
 ver0.03.0:記録削除バグ修正-commited
 ver0.04.0:承認機能追加-commited
 ver0.05.0:バグ修正-commited
+ver0.06.0:バグ修正-commited
 
 
 【Issues】
@@ -28,7 +29,7 @@ php vendor/bin/phinx status
 
 
 ローカルからテスト環境へ
-cd /home/pcntfsrg/public_html/okozukai_test
+cd /home/agqkwikz/public_html/okozukai_test
 git fetch --all
 git reset --hard origin/main
 #DBマイグレーション
@@ -36,7 +37,7 @@ php vendor/bin/phinx migrate
 
 
 ローカルから本番環境へ
-cd /home/pcntfsrg/public_html/okozukai
+cd /home/agqkwikz/public_html/okozukai
 git fetch --all
 git reset --hard origin/main
 #DBマイグレーション
