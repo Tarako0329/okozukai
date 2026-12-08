@@ -144,6 +144,9 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         'text' => [
             'collate' => null,
         ],
+        'uuid' => [
+            'collate' => null,
+        ],
         'tinyinteger' => [
             'unsigned' => null,
             'autoIncrement' => null,
@@ -169,15 +172,23 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
             'unsigned' => null,
         ],
         'geometry' => [
+            'geometryType' => null,
+            'srid' => null,
+        ],
+        'geography' => [
+            'geometryType' => null,
             'srid' => null,
         ],
         'point' => [
+            'geometryType' => null,
             'srid' => null,
         ],
         'linestring' => [
+            'geometryType' => null,
             'srid' => null,
         ],
         'polygon' => [
+            'geometryType' => null,
             'srid' => null,
         ],
         'datetime' => [
@@ -194,6 +205,9 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         ],
         'timestamptimezone' => [
             'onUpdate' => null,
+        ],
+        'binary' => [
+            'fixed' => null,
         ],
     ];
 
@@ -214,6 +228,7 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         'constraint' => null,
         'deferrable' => null,
         'expression' => null,
+        'accessMethod' => null,
     ];
 
     /**
@@ -378,6 +393,16 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
             }
             $attrs[$key] = $value;
         }
+
+        // Cast numeric values that may come as floats from database drivers.
+        // PHP 8.4 is stricter about implicit float-to-int conversions.
+        // Known to affect SQLite on Windows x86.
+        foreach (['length', 'precision', 'srid'] as $key) {
+            if (isset($attrs[$key])) {
+                $attrs[$key] = (int)$attrs[$key];
+            }
+        }
+
         $column = new Column(...$attrs);
 
         $this->_columns[$name] = $column;
@@ -419,18 +444,14 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         if (isset(static::$_columnExtras[$attrs['type']])) {
             $expected += static::$_columnExtras[$attrs['type']];
         }
-        // Remove any attributes that weren't in the allow list.
-        // This is to provide backwards compatible keys
-        $remove = array_diff(array_keys($attrs), array_keys($expected));
-        foreach ($remove as $key) {
-            unset($attrs[$key]);
-        }
 
         if (isset($attrs['baseType']) && $attrs['baseType'] === $attrs['type']) {
             unset($attrs['baseType']);
         }
 
-        return $attrs;
+        // Remove any attributes that weren't in the allow list.
+        // This is to provide backwards compatible keys
+        return array_intersect_key($attrs, $expected);
     }
 
     /**
@@ -540,11 +561,12 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
     {
         $defaults = [];
         foreach ($this->_columns as $column) {
+            $name = $column->getName() ?? '';
             $default = $column->getDefault();
-            if ($default === null && $column->getNull() !== true && $column->getName()) {
+            if ($default === null && $column->getNull() !== true && $name) {
                 continue;
             }
-            $defaults[$column->getName()] = $default;
+            $defaults[$name] = $default;
         }
 
         return $defaults;
@@ -819,7 +841,7 @@ class TableSchema implements TableSchemaInterface, SqlGeneratorInterface
         // Map the backwards compatible attributes in. Need to check for existing instance.
         $attrs['referencedTable'] = $attrs['references'][0];
         $attrs['referencedColumns'] = (array)$attrs['references'][1];
-        unset($attrs['type'], $attrs['references'], $attrs['length'], $attrs['expression']);
+        unset($attrs['type'], $attrs['references'], $attrs['length'], $attrs['expression'], $attrs['accessMethod']);
 
         return $attrs;
     }

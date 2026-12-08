@@ -137,7 +137,7 @@ class SqlserverSchemaDialect extends SchemaDialect
             return $type;
         }
 
-        if (in_array($col, ['date', 'time'])) {
+        if (in_array($col, ['date', 'time'], true)) {
             return ['type' => $col, 'length' => null];
         }
 
@@ -207,7 +207,7 @@ class SqlserverSchemaDialect extends SchemaDialect
 
         if ($col === 'image' || str_contains($col, 'binary')) {
             // -1 is the value for MAX which we treat as a 'long' binary
-            if ($length == -1) {
+            if ($length === -1) {
                 $length = TableSchema::LENGTH_LONG;
             }
 

@@ -18,7 +18,6 @@ namespace Cake\Datasource;
 
 use Cake\Collection\Collection;
 use Cake\Datasource\Exception\MissingPropertyException;
-use Cake\ORM\Entity;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
 use InvalidArgumentException;
@@ -27,6 +26,8 @@ use function Cake\Core\deprecationWarning;
 /**
  * An entity represents a single result row from a repository. It exposes the
  * methods for retrieving and storing fields associated in this row.
+ *
+ * @require-implements \Cake\Datasource\EntityInterface
  */
 trait EntityTrait
 {
@@ -109,7 +110,7 @@ trait EntityTrait
     /**
      * Map of fields in this entity that can be safely mass assigned, each
      * field name points to a boolean indicating its status. An empty array
-     * means no fields are accessible for mass assigment.
+     * means no fields are accessible for mass assignment.
      *
      * The special field '\*' can also be mapped, meaning that any other field
      * not defined in the map will take its value. For example, `'*' => true`
@@ -797,11 +798,11 @@ trait EntityTrait
             return static::$_accessors[$class][$type][$property];
         }
 
-        if (!empty(static::$_accessors[$class])) {
+        if (isset(static::$_accessors[$class])) {
             return static::$_accessors[$class][$type][$property] = '';
         }
 
-        if (static::class === Entity::class) {
+        if (static::class === self::class) {
             return '';
         }
 
@@ -1178,6 +1179,13 @@ trait EntityTrait
     {
         if (is_string($errors)) {
             $errors = [$errors];
+        }
+
+        // Handle dotted field paths by creating nested error structure
+        if (str_contains($field, '.')) {
+            $nested = Hash::insert([], $field, $errors);
+
+            return $this->setErrors($nested, $overwrite);
         }
 
         return $this->setErrors([$field => $errors], $overwrite);

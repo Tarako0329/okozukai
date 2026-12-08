@@ -6,6 +6,7 @@ ver0.03.0:記録削除バグ修正-commited
 ver0.04.0:承認機能追加-commited
 ver0.05.0:バグ修正-commited
 ver0.06.0:バグ修正-commited
+ver0.07.0:ライブラリ更新
 
 
 【Issues】
@@ -34,3 +35,11 @@ git fetch --all
 git reset --hard origin/main
 #DBマイグレーション
 php vendor/bin/phinx migrate
+
+cmposer update後
+git add .
+git commit -m "ver0.07.0:ライブラリ更新"
+git fetch origin
+git merge --allow-unrelated-histories origin/main
+git remote set-url origin git@github.com:Tarako0329/training.git
+git push origin main

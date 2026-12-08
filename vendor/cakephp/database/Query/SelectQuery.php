@@ -34,7 +34,7 @@ use function Cake\Core\deprecationWarning;
 /**
  * This class is used to generate SELECT queries for the relational database.
  *
- * @template T of mixed
+ * @template-covariant T of mixed
  * @implements \IteratorAggregate<T>
  */
 class SelectQuery extends Query implements IteratorAggregate
@@ -68,6 +68,7 @@ class SelectQuery extends Query implements IteratorAggregate
         'limit' => null,
         'offset' => null,
         'union' => [],
+        'except' => [],
         'epilog' => null,
         'intersect' => [],
     ];
@@ -154,9 +155,9 @@ class SelectQuery extends Query implements IteratorAggregate
      * })
      * ```
      *
-     * By default no fields are selected, if you have an instance of `Cake\ORM\Query` and try to append
-     * fields you should also call `Cake\ORM\Query::enableAutoFields()` to select the default fields
-     * from the table.
+     * By default no fields are selected, if you have an instance of `Cake\ORM\Query\SelectQuery` and try to
+     * append fields you should also call `Cake\ORM\Query\SelectQuery::enableAutoFields()` to select the
+     * default fields from the table.
      *
      * @param \Cake\Database\ExpressionInterface|\Closure|array|string|float|int $fields fields to be added to the list.
      * @param bool $overwrite whether to reset fields with passed list or not
@@ -569,6 +570,79 @@ class SelectQuery extends Query implements IteratorAggregate
     }
 
     /**
+     * Adds a complete query to be used in conjunction with an EXCEPT operator with
+     * this query. This is used to subtract the passed query from the result set of this query.
+     * You can add as many queries as you required by calling multiple times
+     * this method with different queries.
+     *
+     * By default, the EXCEPT operator will remove duplicate rows, if you wish to include
+     * every row for all queries, use exceptAll().
+     *
+     * ### Examples
+     *
+     * ```
+     * $except = (new SelectQuery($conn))->select(['id', 'title'])->from(['a' => 'articles']);
+     * $query->select(['id', 'name'])->from(['d' => 'things'])->except($except);
+     * ```
+     *
+     * Will produce:
+     *
+     * `SELECT id, name FROM things d EXCEPT SELECT id, title FROM articles a`
+     *
+     * @param \Cake\Database\Query|string $query full SQL query to be used in EXCEPT operator
+     * @param bool $overwrite whether to reset the list of queries to be operated or not
+     * @return $this
+     */
+    public function except(Query|string $query, bool $overwrite = false)
+    {
+        if ($overwrite) {
+            $this->_parts['except'] = [];
+        }
+        $this->_parts['except'][] = [
+            'all' => false,
+            'query' => $query,
+        ];
+        $this->_dirty();
+
+        return $this;
+    }
+
+    /**
+     * Adds a complete query to be used in conjunction with the EXCEPT ALL operator with
+     * this query. This is used to subtract the passed query from the result set of this query.
+     * You can add as many queries as you required by calling multiple times
+     * this method with different queries.
+     *
+     * Unlike EXCEPT, EXCEPT ALL will not remove duplicate rows.
+     *
+     * ```
+     * $except = (new SelectQuery($conn))->select(['id', 'title'])->from(['a' => 'articles']);
+     * $query->select(['id', 'name'])->from(['d' => 'things'])->exceptAll($except);
+     * ```
+     *
+     * Will produce:
+     *
+     * `SELECT id, name FROM things d EXCEPT ALL SELECT id, title FROM articles a`
+     *
+     * @param \Cake\Database\Query|string $query full SQL query to be used in EXCEPT operator
+     * @param bool $overwrite whether to reset the list of queries to be operated or not
+     * @return $this
+     */
+    public function exceptAll(Query|string $query, bool $overwrite = false)
+    {
+        if ($overwrite) {
+            $this->_parts['except'] = [];
+        }
+        $this->_parts['except'][] = [
+            'all' => true,
+            'query' => $query,
+        ];
+        $this->_dirty();
+
+        return $this;
+    }
+
+    /**
      * Executes this query and returns a results iterator. This function is required
      * for implementing the IteratorAggregate interface and allows the query to be
      * iterated without having to call all() manually, thus making it look like
@@ -772,8 +846,6 @@ class SelectQuery extends Query implements IteratorAggregate
 
     /**
      * Handles clearing iterator and cloning all expressions and value binders.
-     *
-     * @return void
      */
     public function __clone()
     {

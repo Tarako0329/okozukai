@@ -31,7 +31,7 @@ class JWT
     private const ASN1_SEQUENCE = 0x10;
     private const ASN1_BIT_STRING = 0x03;
 
-    private const RSA_KEY_MIN_LENGTH=2048;
+    private const RSA_KEY_MIN_LENGTH = 2048;
 
     /**
      * When checking nbf, iat or expiration times,
@@ -64,7 +64,8 @@ class JWT
         'RS256' => ['openssl', 'SHA256'],
         'RS384' => ['openssl', 'SHA384'],
         'RS512' => ['openssl', 'SHA512'],
-        'EdDSA' => ['sodium_crypto', 'EdDSA'],
+        'PS256' => ['openssl', 'SHA256'],
+        'EdDSA' => ['sodium_crypto', 'EdDSA']
     ];
 
     /**
@@ -89,7 +90,8 @@ class JWT
      * @throws UnexpectedValueException     Provided JWT was invalid
      * @throws SignatureInvalidException    Provided JWT was invalid because the signature verification failed
      * @throws BeforeValidException         Provided JWT is trying to be used before it's eligible as defined by 'nbf'
-     * @throws BeforeValidException         Provided JWT is trying to be used before it's been created as defined by 'iat'
+     * @throws BeforeValidException         Provided JWT is trying to be used before it's
+     *                                      been created as defined by 'iat'
      * @throws ExpiredException             Provided JWT has since expired, as defined by the 'exp' claim
      *
      * @uses jsonDecode
@@ -106,7 +108,7 @@ class JWT
         if (empty($keyOrKeyArray)) {
             throw new InvalidArgumentException('Key may not be empty');
         }
-        $tks = \explode('.', $jwt);
+        $tks = \explode('.', $jwt, 4);
         if (\count($tks) !== 3) {
             throw new UnexpectedValueException('Wrong number of segments');
         }
@@ -143,11 +145,19 @@ class JWT
         if (empty($header->alg)) {
             throw new UnexpectedValueException('Empty algorithm');
         }
+        if (!\is_string($header->alg)) {
+            throw new UnexpectedValueException('Algorithm must be a string');
+        }
         if (empty(static::$supported_algs[$header->alg])) {
             throw new UnexpectedValueException('Algorithm not supported');
         }
 
-        $key = self::getKey($keyOrKeyArray, property_exists($header, 'kid') ? $header->kid : null);
+        $kid = property_exists($header, 'kid') ? $header->kid : null;
+        if ($kid !== null && !\is_scalar($kid)) {
+            throw new UnexpectedValueException('"kid" must be a scalar');
+        }
+
+        $key = self::getKey($keyOrKeyArray, $kid !== null ? (string) $kid : null);
 
         // Check the algorithm
         if (!self::constantTimeEquals($key->getAlgorithm(), $header->alg)) {
@@ -224,6 +234,15 @@ class JWT
         if ($keyId !== null) {
             $header['kid'] = $keyId;
         }
+        if (isset($payload['nbf']) && !\is_numeric($payload['nbf'])) {
+            throw new UnexpectedValueException('Payload nbf must be a number');
+        }
+        if (isset($payload['iat']) && !\is_numeric($payload['iat'])) {
+            throw new UnexpectedValueException('Payload iat must be a number');
+        }
+        if (isset($payload['exp']) && !\is_numeric($payload['exp'])) {
+            throw new UnexpectedValueException('Payload exp must be a number');
+        }
         $segments = [];
         $segments[] = static::urlsafeB64Encode((string) static::jsonEncode($header));
         $segments[] = static::urlsafeB64Encode((string) static::jsonEncode($payload));
@@ -241,7 +260,7 @@ class JWT
      * @param string $msg  The message to sign
      * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $key  The secret key.
      * @param string $alg  Supported algorithms are 'EdDSA', 'ES384', 'ES256', 'ES256K', 'HS256',
-     *                    'HS384', 'HS512', 'RS256', 'RS384', and 'RS512'
+     *                    'HS384', 'HS512', 'RS256', 'RS384', 'PS256' and 'RS512'
      *
      * @return string An encrypted message
      *
@@ -264,6 +283,9 @@ class JWT
                 self::validateHmacKeyLength($key, $algorithm);
                 return \hash_hmac($algorithm, $msg, $key, true);
             case 'openssl':
+                if ($alg === 'PS256') {
+                    return self::signPS256($key, $msg);
+                }
                 $signature = '';
                 if (!$key = openssl_pkey_get_private($key)) {
                     throw new DomainException('OpenSSL unable to validate key');
@@ -284,20 +306,8 @@ class JWT
                 }
                 return $signature;
             case 'sodium_crypto':
-                if (!\function_exists('sodium_crypto_sign_detached')) {
-                    throw new DomainException('libsodium is not available');
-                }
-                if (!\is_string($key)) {
-                    throw new InvalidArgumentException('key must be a string when using EdDSA');
-                }
                 try {
-                    // The last non-empty line is used as the key.
-                    $lines = array_filter(explode("\n", $key));
-                    $key = base64_decode((string) end($lines));
-                    if (\strlen($key) === 0) {
-                        throw new DomainException('Key cannot be empty string');
-                    }
-                    return sodium_crypto_sign_detached($msg, $key);
+                    return sodium_crypto_sign_detached($msg, self::validateEdDSAKey($key));
                 } catch (Exception $e) {
                     throw new DomainException($e->getMessage(), 0, $e);
                 }
@@ -312,7 +322,8 @@ class JWT
      *
      * @param string $msg         The original message (header and body)
      * @param string $signature   The original signature
-     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $keyMaterial For Ed*, ES*, HS*, a string key works. for RS*, must be an instance of OpenSSLAsymmetricKey
+     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $keyMaterial For Ed*, ES*, HS*, a string key works.
+     *                                                        for RS*, must be an instance of OpenSSLAsymmetricKey
      * @param string $alg         The algorithm
      *
      * @return bool
@@ -332,6 +343,9 @@ class JWT
         list($function, $algorithm) = static::$supported_algs[$alg];
         switch ($function) {
             case 'openssl':
+                if ($alg === 'PS256') {
+                    return self::verifyPS256($keyMaterial, $msg, $signature);
+                }
                 if (!$key = openssl_pkey_get_public($keyMaterial)) {
                     throw new DomainException('OpenSSL unable to validate key');
                 }
@@ -352,19 +366,8 @@ class JWT
                     'OpenSSL error: ' . \openssl_error_string()
                 );
             case 'sodium_crypto':
-                if (!\function_exists('sodium_crypto_sign_verify_detached')) {
-                    throw new DomainException('libsodium is not available');
-                }
-                if (!\is_string($keyMaterial)) {
-                    throw new InvalidArgumentException('key must be a string when using EdDSA');
-                }
                 try {
-                    // The last non-empty line is used as the key.
-                    $lines = array_filter(explode("\n", $keyMaterial));
-                    $key = base64_decode((string) end($lines));
-                    if (\strlen($key) === 0) {
-                        throw new DomainException('Key cannot be empty string');
-                    }
+                    $key = self::validateEdDSAKey($keyMaterial);
                     if (\strlen($signature) === 0) {
                         throw new DomainException('Signature cannot be empty string');
                     }
@@ -472,7 +475,6 @@ class JWT
     {
         return \str_replace('=', '', \strtr(\base64_encode($input), '+/', '-_'));
     }
-
 
     /**
      * Determine if an algorithm has been provided for each Key
@@ -744,5 +746,98 @@ class JWT
         if ($keyDetails['bits'] < $minKeyLength) {
             throw new DomainException('Provided key is too short');
         }
+    }
+
+    /**
+     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $keyMaterial
+     * @return non-empty-string
+     */
+    private static function validateEdDSAKey(#[\SensitiveParameter] $keyMaterial): string
+    {
+        if (!\function_exists('sodium_crypto_sign_verify_detached')) {
+            throw new DomainException('libsodium is not available');
+        }
+        if (!\is_string($keyMaterial)) {
+            throw new InvalidArgumentException('key must be a string when using EdDSA');
+        }
+        // The last non-empty line is used as the key.
+        $lines = array_filter(explode("\n", $keyMaterial));
+        $key = self::urlsafeB64Decode((string) end($lines));
+        if (\strlen($key) === 0) {
+            throw new DomainException('Key cannot be empty string');
+        }
+        return $key;
+    }
+
+    /**
+     * Signs a message with a PS256 algorithm
+     *
+     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate $key
+     * @param string $message
+     * @throws DomainException Provided key is invalid
+     */
+    private static function signPS256(
+        #[\SensitiveParameter] string|OpenSSLAsymmetricKey|OpenSSLCertificate $key,
+        string $message
+    ): string {
+        if (!class_exists('\phpseclib3\Crypt\RSA')) {
+            throw new DomainException('phpseclib/phpseclib is required for PS256 support');
+        }
+
+        if ($key instanceof OpenSSLCertificate) {
+            throw new DomainException('Cannot sign with an X.509 certificate. A private key is required.');
+        }
+
+        if ($key instanceof OpenSSLAsymmetricKey) {
+            if (!openssl_pkey_export($key, $pem)) {
+                throw new DomainException('OpenSSL unable to export the AsymmetricKey');
+            }
+            $key = $pem;
+        }
+
+        /** @var \phpseclib3\Crypt\RSA\PrivateKey $rsa */
+        $rsa = \phpseclib3\Crypt\PublicKeyLoader::load($key);
+
+        return $rsa->withPadding(\phpseclib3\Crypt\RSA::SIGNATURE_PSS)
+            ->withHash('sha256')
+            ->sign($message);
+    }
+
+    /**
+     * Validates a PS256 algorithm signature.
+     *
+     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate $key
+     * @param string $message
+     * @param string $signature
+     * @throws DomainException Provided key is invalid
+     */
+    private static function verifyPS256(
+        #[\SensitiveParameter] string|OpenSSLAsymmetricKey|OpenSSLCertificate $key,
+        string $message,
+        string $signature
+    ): bool {
+        if (!class_exists('\phpseclib3\Crypt\RSA')) {
+            throw new DomainException('phpseclib/phpseclib is required for PS256 support');
+        }
+
+        if ($key instanceof OpenSSLAsymmetricKey) {
+            $details = openssl_pkey_get_details($key);
+            if (!$details || !isset($details['key'])) {
+                throw new DomainException('OpenSSL unable to extract public key');
+            }
+            $key = $details['key'];
+        } elseif ($key instanceof OpenSSLCertificate) {
+            if (!openssl_x509_export($key, $pem)) {
+                throw new DomainException('OpenSSL unable to export certificate');
+            }
+            $key = $pem;
+        }
+
+        /** @var \phpseclib3\Crypt\RSA\PublicKey $rsa */
+        $rsa = \phpseclib3\Crypt\PublicKeyLoader::load($key);
+
+        return $rsa->withPadding(\phpseclib3\Crypt\RSA::SIGNATURE_PSS)
+            ->withHash('sha256')
+            ->verify($message, $signature);
     }
 }

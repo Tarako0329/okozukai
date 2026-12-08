@@ -38,7 +38,6 @@ use Traversable;
  *
  * @see \Cake\Controller\ComponentRegistry
  * @see \Cake\View\HelperRegistry
- * @see \Cake\Console\TaskRegistry
  * @template TObject of object
  * @template-implements \IteratorAggregate<string, TObject>
  */
@@ -211,7 +210,7 @@ abstract class ObjectRegistry implements Countable, IteratorAggregate
      * Check whether a given object is loaded.
      *
      * @param string $name The object name to check for.
-     * @return bool True is object is loaded else false.
+     * @return bool True if object is loaded else false.
      */
     public function has(string $name): bool
     {
@@ -283,8 +282,8 @@ abstract class ObjectRegistry implements Countable, IteratorAggregate
      * Normalizes an object configuration array into associative form for making
      * lazy loading easier.
      *
-     * @param array $objects Array of child objects to normalize.
-     * @return array<string, array> Array of normalized objects.
+     * @param array<int|string, string|array<string, mixed>> $objects Array of child objects to normalize.
+     * @return array<string, array<string, mixed>> Array of normalized objects.
      */
     public function normalizeArray(array $objects): array
     {
@@ -292,6 +291,12 @@ abstract class ObjectRegistry implements Countable, IteratorAggregate
         foreach ($objects as $objectName => $config) {
             if (is_int($objectName)) {
                 $objectName = $config;
+                $config = [];
+            }
+            if (!is_string($objectName)) {
+                continue;
+            }
+            if (!is_array($config)) {
                 $config = [];
             }
 
